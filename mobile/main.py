@@ -1,0 +1,356 @@
+"""صلاتي — تطبيق الموبايل (Kivy/Android) يشارك نفس محرك المواقيت مع الديسكتوب.
+
+التشغيل للمعاينة على جهاز التطوير:
+    pip install -r mobile/requirements.txt
+    python mobile/main.py
+
+بناء APK: راجع mobile/buildozer.spec و CROSS_PLATFORM.md
+(أو شغّل Workflow ‏«Build Android APK» من GitHub Actions).
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+# مزود PIL ضروري لتشكيل العربية صح (مع arabic_reshaper) وخطوط TTF الحديثة.
+os.environ.setdefault("KIVY_TEXT", "pil")
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+HERE = Path(__file__).resolve().parent
+
+try:
+    from kivy.app import App
+    from kivy.clock import Clock
+    from kivy.core.window import Window
+    from kivy.graphics import Color, RoundedRectangle
+    from kivy.uix.boxlayout import BoxLayout
+    from kivy.uix.button import Button
+    from kivy.uix.gridlayout import GridLayout
+    from kivy.uix.label import Label
+    from kivy.uix.scrollview import ScrollView
+    from kivy.uix.textinput import TextInput
+except Exception:  # pragma: no cover
+    print("Kivy is not installed. Run: pip install -r mobile/requirements.txt")
+    raise SystemExit(0)
+
+from app import config as config_module
+from app import i18n
+from app.hijri import format_date as hijri_date
+from app.prayer_times import PrayerEngine
+
+BG = (0.043, 0.051, 0.067, 1)
+SURFACE = (0.07, 0.082, 0.106, 1)
+GOLD = (0.902, 0.745, 0.471, 1)
+GOLD_DIM = (0.165, 0.133, 0.078, 1)
+WHITE = (0.953, 0.961, 0.973, 1)
+MUTED = (0.651, 0.686, 0.745, 1)
+
+_FONT_NAME = None
+for _font_dir in (HERE / "fonts", ROOT / "assets" / "fonts"):
+    _regular = _font_dir / "Amiri-Regular.ttf"
+    _bold = _font_dir / "Amiri-Bold.ttf"
+    if not _regular.is_file():
+        _regular = _font_dir / "Tajawal-Regular.ttf"
+        _bold = _font_dir / "Tajawal-Bold.ttf"
+    if not _regular.is_file():
+        continue
+    try:
+        from PIL import ImageFont
+
+        ImageFont.truetype(str(_regular), 20)  # تحقق أن الخط يُحمَّل فعلاً قبل التسجيل
+        from kivy.core.text import LabelBase
+
+        LabelBase.register(
+            name="Amiri" if "Amiri" in _regular.name else "Tajawal",
+            fn_regular=str(_regular),
+            fn_bold=str(_bold) if _bold.is_file() else str(_regular),
+        )
+        _FONT_NAME = "Amiri" if "Amiri" in _regular.name else "Tajawal"
+    except Exception:
+        _FONT_NAME = None
+    break
+
+
+try:
+    from arabic_reshaper import ArabicReshaper
+    from bidi.algorithm import get_display
+
+    _RESHAPER = ArabicReshaper(
+        configuration={"delete_harakat": False, "support_ligatures": True, "RIAL": False}
+    )
+except Exception:  # pragma: no cover
+    _RESHAPER = None
+
+
+def _shape(text) -> str:
+    """تشكيل عربي + ترتيب بصري — مزود PIL في Kivy لا يفعل ذلك بنفسه بدون raqm."""
+    if not text:
+        return ""
+    text = str(text).replace("\u200e", "").replace("\u200f", "")  # noqa: PLE2502
+    if _RESHAPER is None:
+        return text
+    try:
+        return get_display(_RESHAPER.reshape(text))
+    except Exception:
+        return text
+
+
+def _label(text, size=18, color=WHITE, bold=False, halign="center", height=None):
+    kwargs = {
+        "text": _shape(text),
+        "font_size": size,
+        "color": color,
+        "halign": halign,
+        "valign": "middle",
+        "size_hint_y": None,
+        "height": height or size * 1.7,
+    }
+    if _FONT_NAME:
+        kwargs["font_name"] = _FONT_NAME
+        kwargs["bold"] = bold
+    return Label(**kwargs)
+
+
+def _rounded_bg(widget, color):
+    with widget.canvas.before:
+        Color(*color)
+        rect = RoundedRectangle(radius=[14])
+
+    def _sync(instance, *args):
+        rect.size = instance.size
+        rect.pos = instance.pos
+
+    widget.bind(size=_sync, pos=_sync)
+    return widget
+
+
+class SalatyMobileApp(App):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self._cfg = None
+        self._engine = None
+        self._config_file = None
+        self._countdown_label = None
+        self._next_label = None
+        self._times_box = None
+        self._today_key = None
+        self._next_key = None
+        self._status_label = None
+        self._inputs = {}
+
+    # ------------------------------------------------------------------ #
+    def build(self):
+        self.title = "Salaty"
+        try:
+            Window.clearcolor = BG
+            Window.size = (420, 820)  # للمعاينة على الديسكتوب؛ على أندرويد ملء الشاشة
+        except Exception:
+            pass
+        self._config_file = Path(self.user_data_dir) / "config.json"
+        self._cfg = config_module.load(self._config_file)
+        self._apply_language(self._cfg.ui.language)
+        self._engine = PrayerEngine(self._cfg.location, self._cfg.times)
+        root = self._build_root()
+        Clock.schedule_interval(self._refresh, 1.0)
+        return root
+
+    def _apply_language(self, language: str) -> None:
+        self._cfg.ui.language = "en" if str(language).startswith("en") else "ar"
+        i18n.set_language(self._cfg.ui.language)
+
+    def _save(self) -> None:
+        try:
+            config_module.save(self._cfg, self._config_file)
+        except Exception:
+            pass
+
+    # ------------------------------------------------------------------ #
+    def _build_root(self):
+        rtl = i18n.is_rtl()
+        content = BoxLayout(orientation="vertical", padding=18, spacing=12, size_hint_y=None)
+        content.bind(minimum_height=content.setter("height"))
+
+        content.add_widget(_label(i18n.t("app_name"), 36, GOLD))
+        now = self._engine.now()
+        gregorian = self._gregorian_text(now)
+        hijri = hijri_date(now.date())
+        if rtl and hijri:
+            hijri = "\u200f" + hijri
+        content.add_widget(_label(gregorian, 16, MUTED, height=38))
+        if hijri:
+            content.add_widget(_label(hijri, 16, GOLD, height=38))
+
+        card = BoxLayout(orientation="vertical", padding=20, spacing=4, size_hint_y=None, height=226)
+        _rounded_bg(card, SURFACE)
+        card.add_widget(_label(i18n.t("next_prayer"), 15, GOLD, height=36))
+        self._next_label = _label("—", 42, GOLD)
+        card.add_widget(self._next_label)
+        self._countdown_label = _label("--:--:--", 40, WHITE)
+        card.add_widget(self._countdown_label)
+        self._adhan_label = _label("—", 17, MUTED)
+        card.add_widget(self._adhan_label)
+        content.add_widget(card)
+
+        content.add_widget(_label(i18n.t("today"), 22, WHITE, halign="right" if rtl else "left"))
+        self._times_box = BoxLayout(orientation="vertical", spacing=6, size_hint_y=None)
+        self._times_box.bind(minimum_height=self._times_box.setter("height"))
+        content.add_widget(self._times_box)
+        self._rebuild_times()
+
+        content.add_widget(_label(i18n.t("tab_location"), 22, WHITE, halign="right" if rtl else "left"))
+        grid = GridLayout(cols=2, spacing=8, size_hint_y=None)
+        grid.bind(minimum_height=grid.setter("height"))
+        fields = (
+            ("city", self._cfg.location.city),
+            ("country", self._cfg.location.country),
+            ("latitude", f"{self._cfg.location.latitude:.5f}"),
+            ("longitude", f"{self._cfg.location.longitude:.5f}"),
+            ("timezone", self._cfg.location.timezone),
+        )
+        self._inputs = {}
+        for key, value in fields:
+            grid.add_widget(_label(i18n.t(key), 15, MUTED, halign="right" if rtl else "left", height=40))
+            field_kwargs = {
+                "text": _shape(value),
+                "multiline": False,
+                "size_hint_y": None,
+                "height": 44,
+                "font_size": 17,
+                "background_color": (0.094, 0.11, 0.141, 1),
+                "foreground_color": WHITE,
+                "cursor_color": GOLD,
+            }
+            if _FONT_NAME:
+                field_kwargs["font_name"] = _FONT_NAME
+            field = TextInput(**field_kwargs)
+            self._inputs[key] = field
+            grid.add_widget(field)
+        content.add_widget(grid)
+
+        buttons = BoxLayout(orientation="horizontal", spacing=10, size_hint_y=None, height=48)
+        apply_btn = Button(
+            text=_shape(i18n.t("save")),
+            font_size=17,
+            background_color=GOLD,
+            color=(0.1, 0.078, 0.031, 1),
+            size_hint=(None, None),
+            size=(170, 48),
+        )
+        apply_btn.bind(on_press=self._on_apply)
+        lang_btn = Button(
+            text=_shape("English" if rtl else "العربية"),
+            font_size=16,
+            background_color=SURFACE,
+            color=WHITE,
+            size_hint=(None, None),
+            size=(150, 48),
+        )
+        lang_btn.bind(on_press=self._on_toggle_language)
+        buttons.add_widget(apply_btn)
+        buttons.add_widget(lang_btn)
+        content.add_widget(buttons)
+
+        self._status_label = _label("", 14, MUTED)
+        content.add_widget(self._status_label)
+
+        scroll = ScrollView()
+        scroll.add_widget(content)
+        self._refresh()
+        return scroll
+
+    def _gregorian_text(self, moment: datetime) -> str:
+        short = not i18n.is_rtl()
+        separator = "،" if i18n.is_rtl() else ","
+        return i18n.localize_digits(
+            f"{i18n.weekday_name(moment.weekday(), short)}{separator} {moment.day} "
+            f"{i18n.month_name(moment.month - 1, short)} {moment.year}"
+        )
+
+    def _rebuild_times(self) -> None:
+        if self._times_box is None:
+            return
+        self._times_box.clear_widgets()
+        now = self._engine.now()
+        today = self._engine.today()
+        self._today_key = today.day.isoformat()
+        nxt = self._engine.next_prayer(now)
+        self._next_key = nxt.slot.key if nxt and not nxt.is_tomorrow else None
+        rtl = i18n.is_rtl()
+        for slot in today.slots:
+            row = BoxLayout(orientation="horizontal", padding=(12, 4), spacing=8, size_hint_y=None, height=46)
+            if slot.key == self._next_key:
+                _rounded_bg(row, GOLD_DIM)
+            name_kw = {"halign": "right" if rtl else "left"}
+            row.add_widget(_label(slot.name, 19, GOLD if slot.key == self._next_key else WHITE, **name_kw))
+            time_lbl = _label(slot.format("12"), 19, GOLD if slot.key == self._next_key else WHITE, halign="left" if rtl else "right")
+            time_lbl.size_hint_x = 0.55
+            row.add_widget(time_lbl)
+            self._times_box.add_widget(row)
+
+    # ------------------------------------------------------------------ #
+    def _refresh(self, *_args) -> None:
+        if self._engine is None or self._countdown_label is None:
+            return
+        try:
+            now = self._engine.now()
+            nxt = self._engine.next_prayer(now)
+            if nxt is None:
+                return
+            key = nxt.slot.key if not nxt.is_tomorrow else None
+            if now.date().isoformat() != self._today_key or key != self._next_key:
+                self._rebuild_times()
+            self._next_label.text = _shape(nxt.slot.name)
+            self._countdown_label.text = _shape(nxt.countdown(self._cfg.ui.show_seconds))
+            self._adhan_label.text = _shape(
+                f"{i18n.t('adhan_at')}  ·  {nxt.slot.format('12')}"
+            )
+        except Exception:
+            pass
+
+    def _set_status(self, text: str) -> None:
+        if self._status_label is not None:
+            self._status_label.text = _shape(text)
+
+    def _on_apply(self, _button) -> None:
+        try:
+            lat = float(self._inputs["latitude"].text.strip())
+            lon = float(self._inputs["longitude"].text.strip())
+        except (TypeError, ValueError):
+            self._set_status(i18n.t("latitude") + " / " + i18n.t("longitude"))
+            return
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            self._set_status(i18n.t("error"))
+            return
+        zone = self._inputs["timezone"].text.strip()
+        try:
+            ZoneInfo(zone)
+        except (ZoneInfoNotFoundError, ValueError, KeyError):
+            self._set_status(i18n.t("timezone"))
+            return
+        loc = self._cfg.location
+        loc.latitude, loc.longitude, loc.timezone = lat, lon, zone
+        loc.city = self._inputs["city"].text.strip()
+        loc.country = self._inputs["country"].text.strip()
+        self._cfg.sanitize()
+        self._save()
+        self._engine = PrayerEngine(self._cfg.location, self._cfg.times)
+        self._rebuild_times()
+        self._refresh()
+        self._set_status(i18n.t("saved"))
+
+    def _on_toggle_language(self, _button) -> None:
+        self._apply_language("en" if self._cfg.ui.language == "ar" else "ar")
+        self._cfg.sanitize()
+        self._save()
+        # إعادة بناء الشاشة كاملة باللغة الجديدة
+        Window.clear_widgets()
+        Window.add_widget(self._build_root())
+
+
+if __name__ == "__main__":
+    SalatyMobileApp().run()

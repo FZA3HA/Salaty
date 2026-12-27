@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.py[cod]
+build/
+dist/
+*.spec
+!mobile/buildozer.spec
+.ruff_cache/
+tools/_*.json
+tools/shots/
+*.log
+mobile/app/
+mobile/assets/
+mobile/bin/
+mobile/.buildozer/

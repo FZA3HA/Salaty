@@ -1,0 +1,10 @@
+customtkinter>=5.2.2
+adhanpy>=1.0.5
+hijridate>=2.3.0
+tzdata>=2024.1
+miniaudio>=1.71
+winotify>=1.1.0
+plyer>=2.1.0
+pystray>=0.19.4
+pillow>=10.0.0
+pyinstaller>=6.0

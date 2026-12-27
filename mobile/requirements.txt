@@ -1,0 +1,7 @@
+# متطلبات الموبايل فقط (الديسكتوب لا يحتاجها)
+kivy>=2.2
+arabic-reshaper
+python-bidi
+adhanpy
+hijridate
+tzdata
