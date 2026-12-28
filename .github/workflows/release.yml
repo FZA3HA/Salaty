@@ -1,0 +1,59 @@
+name: Release (attach binaries)
+
+# عند اكتمال بناء الديسكتوب لتاج v* بنجاح: ننتظر بناء الأندرويد لنفس التاج،
+# ثم ننشئ Release بالتاج نفسه مرفقاً بها الملفات الثلاثة (Windows/Linux/Android)
+# لتكون مصدر التحديث التلقائي لكل النسخ.
+on:
+  workflow_run:
+    workflows: ["Build Salaty (Windows / Linux)"]
+    types: [completed]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: ${{ github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'v') }}
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.workflow_run.head_branch }}
+      DESKTOP_RUN: ${{ github.event.workflow_run.id }}
+    steps:
+      - name: Wait for Android build of same tag
+        run: |
+          ANDROID_RUN=""
+          for i in $(seq 1 30); do
+            ANDROID_RUN=$(gh api "repos/${{ github.repository }}/actions/runs?head_branch=$TAG&per_page=10" --jq '[.workflow_runs[] | select(.name=="Build Android APK")][0].id // empty')
+            if [ -n "$ANDROID_RUN" ]; then
+              STATUS=$(gh api "repos/${{ github.repository }}/actions/runs/$ANDROID_RUN" --jq '.status + "/" + (.conclusion // "-")')
+              echo "android run $ANDROID_RUN: $STATUS"
+              case "$STATUS" in completed/*) break;; esac
+            fi
+            sleep 60
+          done
+          echo "ANDROID_RUN=$ANDROID_RUN" >> "$GITHUB_ENV"
+
+      - name: Download build artifacts
+        run: |
+          mkdir -p release_assets
+          gh run download "$DESKTOP_RUN" --dir artifacts
+          if [ -n "$ANDROID_RUN" ]; then
+            gh run download "$ANDROID_RUN" --dir artifacts || true
+          fi
+          cp artifacts/Salaty-windows-latest/Salaty.exe release_assets/Salaty-Windows-x64.exe
+          tar -czf release_assets/Salaty-Linux-x64.tar.gz -C artifacts/Salaty-ubuntu-latest Salaty
+          if ls artifacts/Salaty-android-debug/*.apk >/dev/null 2>&1; then
+            cp artifacts/Salaty-android-debug/*.apk release_assets/Salaty-Android.apk
+          fi
+          ls -la release_assets
+
+      - name: Create or update release
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release_assets/* --clobber
+          else
+            gh release create "$TAG" release_assets/* \
+              --title "Salaty $TAG" \
+              --notes "Salaty prayer times with adhan videos. Assets: Windows exe, Linux tar.gz, Android APK. Created by FZA3HA."
+          fi

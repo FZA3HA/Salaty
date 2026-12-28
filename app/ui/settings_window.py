@@ -373,6 +373,9 @@ class SettingsWindow(ctk.CTkToplevel):
         self.minimized_switch = theme.switch(body, i18n.t("start_minimized"), True)
         self.minimized_switch.grid(row=row, column=0, sticky="w", pady=(0, 8))
         row += 1
+        self.auto_update_switch = theme.switch(body, i18n.t("auto_update"), True)
+        self.auto_update_switch.grid(row=row, column=0, sticky="w", pady=(0, 8))
+        row += 1
 
         self.startup_status = ctk.CTkLabel(
             body,
@@ -1083,6 +1086,10 @@ class SettingsWindow(ctk.CTkToplevel):
             self.minimized_switch.select()
         else:
             self.minimized_switch.deselect()
+        if self.draft.ui.auto_update:
+            self.auto_update_switch.select()
+        else:
+            self.auto_update_switch.deselect()
         self._refresh_startup_status()
 
         self._refresh_audio_labels()
@@ -1200,6 +1207,7 @@ class SettingsWindow(ctk.CTkToplevel):
         draft.ui.ui_scale = ui_scale
         draft.ui.autostart = bool(self.autostart_switch.get())
         draft.ui.start_minimized = bool(self.minimized_switch.get())
+        draft.ui.auto_update = bool(self.auto_update_switch.get())
         draft.state = self.config.state
         draft.sanitize()
 

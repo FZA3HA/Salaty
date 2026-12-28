@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
 import webbrowser
 from datetime import datetime
 from pathlib import Path
@@ -41,7 +42,7 @@ except Exception:  # pragma: no cover
     raise SystemExit(0)
 
 from app import config as config_module
-from app import i18n
+from app import i18n, updater
 from app.hijri import format_date as hijri_date
 from app.constants import assets_dir
 from app.prayer_times import PrayerEngine
@@ -144,6 +145,9 @@ class SalatyMobileApp(App):
         self._today_key = None
         self._next_key = None
         self._status_label = None
+        self._update_btn = None
+        self._footer = None
+        self._pending_update = None
         self._inputs = {}
 
     # ------------------------------------------------------------------ #
@@ -166,6 +170,8 @@ class SalatyMobileApp(App):
         except Exception as exc:  # لا نغلق أبداً عند الفتح — شاشة احتياطية تعرض الخطأ
             return self._fallback_root(exc)
         Clock.schedule_interval(self._refresh, 1.0)
+        if self._cfg.ui.auto_update:
+            threading.Thread(target=self._check_update_mobile, daemon=True).start()
         return root
 
     def _fallback_root(self, error: Exception):
@@ -308,6 +314,19 @@ class SalatyMobileApp(App):
             orientation="vertical", spacing=2, padding=(10, 8), size_hint_y=None, height=132
         )
         _rounded_bg(footer, SURFACE)
+        self._footer = footer
+        self._update_btn = Button(
+            text=_shape(i18n.t("update_available")),
+            font_size=15,
+            background_color=GOLD,
+            color=(0.1, 0.078, 0.031, 1),
+            size_hint_y=None,
+            height=0,
+            opacity=0,
+            disabled=True,
+        )
+        self._update_btn.bind(on_press=self._on_update_pressed)
+        footer.add_widget(self._update_btn)
         footer.add_widget(_label("Created by FZA3HA", 17, GOLD))
         footer.add_widget(_label("FZA3HA — Software Engineer", 13, MUTED))
         links = BoxLayout(orientation="horizontal", spacing=8, size_hint_y=None, height=40)
@@ -336,6 +355,32 @@ class SalatyMobileApp(App):
         outer.add_widget(footer)
         self._refresh()
         return outer
+
+    def _check_update_mobile(self) -> None:
+        try:
+            info = updater.fetch_latest("android")
+        except Exception:
+            info = None
+        if info is not None:
+            Clock.schedule_once(lambda _dt: self._show_update(info), 0)
+
+    def _show_update(self, info) -> None:
+        if self._update_btn is None:
+            return
+        self._pending_update = info
+        self._update_btn.text = _shape(
+            f"{i18n.t('update_available')}: {info.version}"
+        )
+        self._update_btn.height = 44
+        self._update_btn.opacity = 1
+        self._update_btn.disabled = False
+        if self._footer is not None:
+            self._footer.height = 184
+
+    def _on_update_pressed(self, _button) -> None:
+        info = self._pending_update
+        if info is not None:
+            webbrowser.open(info.asset_url)
 
     def _gregorian_text(self, moment: datetime) -> str:
         short = not i18n.is_rtl()

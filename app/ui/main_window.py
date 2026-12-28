@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import os
 import queue
+import shutil
+import subprocess
+import sys
 import threading
 import time
 import tkinter as tk
@@ -13,7 +17,7 @@ from pathlib import Path
 import customtkinter as ctk
 from PIL import Image, ImageDraw, ImageFilter, ImageTk
 
-from .. import audio, autostart, fullscreen, geolocation, i18n, notifier
+from .. import audio, autostart, fullscreen, geolocation, i18n, notifier, updater
 from ..config import AppConfig
 from ..config import save as save_config
 from ..constants import assets_dir
@@ -190,6 +194,8 @@ class MainWindow(ctk.CTk):
         self._start_hotkey()
 
         self.after(150, self._apply_autostart)
+        if self.config.ui.auto_update:
+            self.after(4000, self._check_update)
         if first_run:
             self.after(400, self._auto_locate)
         self.refresh()
@@ -1193,6 +1199,117 @@ class MainWindow(ctk.CTk):
             self.hide_window()
         else:
             self.quit_app()
+
+    # ------------------------------------------------------------------ #
+    # التحديث التلقائي من GitHub Releases (نفس المصدر لكل المنصات)
+    # ------------------------------------------------------------------ #
+    def _update_platform(self) -> str:
+        if sys.platform.startswith("win"):
+            return "windows"
+        if sys.platform.startswith("linux"):
+            return "linux"
+        return sys.platform
+
+    def _check_update(self) -> None:
+        def worker() -> None:
+            try:
+                info = updater.fetch_latest(self._update_platform())
+            except Exception:
+                info = None
+            if info is not None:
+                self.after(0, lambda: self._offer_update(info))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _offer_update(self, info) -> None:
+        if self._closing or getattr(self, "_update_offered", False):
+            return
+        self._update_offered = True
+        self._set_status(f"{i18n.t('update_available')}: {info.version}")
+        from tkinter import messagebox
+
+        parent = self if self.winfo_viewable() else None
+        try:
+            accepted = messagebox.askyesno(
+                i18n.t("update_available"),
+                f"{i18n.t('update_prompt')}\n\n{info.version}",
+                parent=parent,
+            )
+        except Exception:
+            accepted = False
+        if not accepted:
+            return
+        self._set_status(i18n.t("update_downloading"))
+
+        def worker() -> None:
+            try:
+                from ..constants import app_data_dir
+
+                dest = app_data_dir() / "updates" / info.asset_name
+                updater.download(info.asset_url, dest)
+                self.after(0, lambda: self._apply_update(info, dest))
+            except Exception:
+                self.after(
+                    0, lambda: self._set_status(i18n.t("update_failed"), error=True)
+                )
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _apply_update(self, info, downloaded: Path) -> None:
+        try:
+            if not getattr(sys, "frozen", False):
+                # وضع المصدر (تشغيل من بايثون): لا استبدال ذاتي — افتح صفحة الإصدار
+                import webbrowser
+
+                webbrowser.open(
+                    f"https://github.com/FZA3HA/Salaty/releases/tag/{info.tag}"
+                )
+                return
+            self._set_status(i18n.t("update_restarting"))
+            if sys.platform.startswith("win"):
+                import shlex
+
+                current_exe = Path(sys.executable)
+                helper = downloaded.parent / "apply_update.bat"
+                args = shlex.join(sys.argv[1:])
+                helper.write_text(
+                    "@echo off\r\n"
+                    "timeout /t 2 /nobreak >nul\r\n"
+                    f'copy /y "{downloaded}" "{current_exe}" >nul\r\n'
+                    f'start "" "{current_exe}" {args}\r\n',
+                    encoding="utf-8",
+                )
+                subprocess.Popen(
+                    [str(helper)],
+                    creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
+                )
+                self.after(300, self.quit_app)
+            elif sys.platform.startswith("linux"):
+                import tarfile
+
+                staging = downloaded.parent / "extracted"
+                staging.mkdir(parents=True, exist_ok=True)
+                with tarfile.open(downloaded) as tar:
+                    tar.extractall(staging)
+                staged_copy = Path(sys.executable + ".new")
+                shutil.copy2(staging / "Salaty", staged_copy)
+                staged_copy.chmod(0o755)
+                os.replace(staged_copy, sys.executable)
+                self.after(600, self._restart_self)
+            else:
+                import webbrowser
+
+                webbrowser.open(
+                    f"https://github.com/FZA3HA/Salaty/releases/tag/{info.tag}"
+                )
+        except Exception:
+            self._set_status(i18n.t("update_failed"), error=True)
+
+    def _restart_self(self) -> None:
+        try:
+            os.execv(sys.executable, [sys.executable] + sys.argv[1:])
+        except Exception:
+            pass
 
     def quit_app(self) -> None:
         if self._closing:

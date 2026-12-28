@@ -143,6 +143,7 @@ class UiSettings:
     # auto | dark | light — و«حجم الواجهة والخطوط» نسبة تتأقلم مع أي جهاز.
     appearance: str = "auto"
     ui_scale: float = 1.0
+    auto_update: bool = True
 
 
 @dataclass
@@ -260,6 +261,7 @@ class AppConfig:
         except (TypeError, ValueError):
             scale = 1.0
         self.ui.ui_scale = round(max(0.85, min(1.4, scale)), 2)
+        self.ui.auto_update = bool(self.ui.auto_update)
         self.version = 2
 
 
