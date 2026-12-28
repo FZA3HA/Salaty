@@ -29,6 +29,7 @@ try:
     from kivy.clock import Clock
     from kivy.core.window import Window
     from kivy.graphics import Color, RoundedRectangle
+    from kivy.uix.image import Image as KivyImage
     from kivy.uix.boxlayout import BoxLayout
     from kivy.uix.button import Button
     from kivy.uix.gridlayout import GridLayout
@@ -42,6 +43,7 @@ except Exception:  # pragma: no cover
 from app import config as config_module
 from app import i18n
 from app.hijri import format_date as hijri_date
+from app.constants import assets_dir
 from app.prayer_times import PrayerEngine
 
 BG = (0.043, 0.051, 0.067, 1)
@@ -155,10 +157,41 @@ class SalatyMobileApp(App):
         self._config_file = Path(self.user_data_dir) / "config.json"
         self._cfg = config_module.load(self._config_file)
         self._apply_language(self._cfg.ui.language)
-        self._engine = PrayerEngine(self._cfg.location, self._cfg.times)
-        root = self._build_root()
+        try:
+            self._engine = PrayerEngine(self._cfg.location, self._cfg.times)
+        except Exception:
+            self._engine = None
+        try:
+            root = self._build_root()
+        except Exception as exc:  # لا نغلق أبداً عند الفتح — شاشة احتياطية تعرض الخطأ
+            return self._fallback_root(exc)
         Clock.schedule_interval(self._refresh, 1.0)
         return root
+
+    def _fallback_root(self, error: Exception):
+        box = BoxLayout(orientation="vertical", padding=24, spacing=12)
+        box.add_widget(
+            Label(text="صلاتي", font_size=36, color=GOLD, size_hint_y=None, height=64)
+        )
+        box.add_widget(
+            Label(
+                text=f"حدث خطأ أثناء التشغيل:\n{error}",
+                font_size=16,
+                color=WHITE,
+                size_hint_y=None,
+                height=110,
+            )
+        )
+        box.add_widget(
+            Label(
+                text="Created by FZA3HA",
+                font_size=17,
+                color=GOLD,
+                size_hint_y=None,
+                height=44,
+            )
+        )
+        return box
 
     def _apply_language(self, language: str) -> None:
         self._cfg.ui.language = "en" if str(language).startswith("en") else "ar"
@@ -176,6 +209,17 @@ class SalatyMobileApp(App):
         content = BoxLayout(orientation="vertical", padding=18, spacing=12, size_hint_y=None)
         content.bind(minimum_height=content.setter("height"))
 
+        logo_path = assets_dir() / "img" / "emblem.png"
+        if logo_path.is_file():
+            content.add_widget(
+                KivyImage(
+                    source=str(logo_path),
+                    size_hint_y=None,
+                    height=84,
+                    allow_stretch=True,
+                    keep_ratio=True,
+                )
+            )
         content.add_widget(_label(i18n.t("app_name"), 36, GOLD))
         now = self._engine.now()
         gregorian = self._gregorian_text(now)
@@ -302,7 +346,7 @@ class SalatyMobileApp(App):
         )
 
     def _rebuild_times(self) -> None:
-        if self._times_box is None:
+        if self._times_box is None or self._engine is None:
             return
         self._times_box.clear_widgets()
         now = self._engine.now()

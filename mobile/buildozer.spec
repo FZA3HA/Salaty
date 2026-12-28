@@ -9,12 +9,13 @@ source.dir = .
 source.include_exts = py,png,mp3,wav,json,ttf,otf
 source.exclude_dirs = build,bin,.buildozer,__pycache__
 
-version = 2.2.10
+version = 2.2.13
 
 requirements = python3,kivy,arabic-reshaper,python-bidi,adhanpy,hijridate,tzdata
 
 orientation = portrait
 fullscreen = 1
+icon.filename = icon.png
 
 android.permissions = POST_NOTIFICATIONS
 android.archs = arm64-v8a,armeabi-v7a
