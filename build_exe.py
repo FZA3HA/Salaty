@@ -46,7 +46,7 @@ HIDDEN = [
 if IS_WINDOWS:
     HIDDEN += ["pystray._win32", "winotify"]
 
-COLLECT = ["adhanpy", "hijridate", "tzdata", "miniaudio", "plyer", "pystray"]
+COLLECT = ["adhanpy", "hijridate", "tzdata", "miniaudio", "plyer", "pystray", "imageio_ffmpeg"]
 if IS_WINDOWS:
     COLLECT.append("winotify")
 

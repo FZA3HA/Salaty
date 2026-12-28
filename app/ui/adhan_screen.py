@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
+import queue
 import random
+import tkinter as tk
 from datetime import datetime
 
 import customtkinter as ctk
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageTk
 
 from .. import i18n
 from ..constants import assets_dir
 from ..fullscreen import work_area
 from ..reminders import ReminderEvent
 from . import theme
+from .video_bg import FrameProducer, video_playlist_for
 
 
 class AdhanScreen(ctk.CTkToplevel):
@@ -40,6 +43,13 @@ class AdhanScreen(ctk.CTkToplevel):
         self._count_job = None
         self._close_job = None
         self._logo_image = None
+        self._card = None
+        self._scene_label = None
+        self._video_canvas = None
+        self._video_item = None
+        self._video_photo = None
+        self._video_thread = None
+        self._video_job = None
 
         self.overrideredirect(True)
         self.attributes("-topmost", True)
@@ -58,6 +68,7 @@ class AdhanScreen(ctk.CTkToplevel):
         self._logical_h = max(240, round(self.winfo_screenheight() / _scale))
         self._build(event, gregorian_text, hijri_text)
         self._place_fullscreen()
+        self._start_video(event)
         self.lift()
         self.focus_force()
         self.bind("<Escape>", lambda _event: self.close())
@@ -78,11 +89,13 @@ class AdhanScreen(ctk.CTkToplevel):
         outer = ctk.CTkFrame(self, fg_color=theme.BG, corner_radius=0)
         outer.pack(fill="both", expand=True)
 
-        # خلفية مشهدية مرسومة برمجياً (سماء ونجوم وقمر وصورة جامع) خلف البطاقة.
+        # خلفية مشهدية مرسومة برمجياً (سماء ونجوم وقمر وصورة جامع) خلف البطاقة،
+        # وCanvas فارغ تحتها مخصص لفريمات فيديو الأذان إن وُجد (يُرفع عند أول فريم).
+        self._video_canvas = tk.Canvas(outer, highlightthickness=0, bd=0, bg="#000000")
+        self._video_canvas.place(x=0, y=0, relwidth=1, relheight=1)
         self._scene_ctk = self._make_scene_image()
-        ctk.CTkLabel(outer, text="", image=self._scene_ctk).place(
-            x=0, y=0, relwidth=1, relheight=1
-        )
+        self._scene_label = ctk.CTkLabel(outer, text="", image=self._scene_ctk)
+        self._scene_label.place(x=0, y=0, relwidth=1, relheight=1)
 
         card_w = min(700, max(340, self._logical_w - 72))
         card_h = min(720, max(420, self._logical_h - 72))
@@ -96,6 +109,7 @@ class AdhanScreen(ctk.CTkToplevel):
             height=card_h,
         )
         card.place(relx=0.5, rely=0.5, anchor="center")
+        self._card = card
         card.grid_columnconfigure(0, weight=1)
         card.grid_rowconfigure(0, weight=1)  # صف مسافة مرن علوي لتوسيط المحتوى عمودياً
 
@@ -193,6 +207,50 @@ class AdhanScreen(ctk.CTkToplevel):
             stop_button.grid(row=0, column=1)
         card.grid_rowconfigure(row + 1, weight=1)  # مسافة مرنة سفلية متماثلة
 
+    def _start_video(self, event: ReminderEvent) -> None:
+        """يشغّل فيديو الأذان (إن وُجد) في الخلفية؛ عند أي فشل يبقى المشهد الثابت."""
+        try:
+            paths = video_playlist_for(event.prayer_key)
+            if not paths:
+                return
+            phys_w = max(16, self.winfo_screenwidth())
+            phys_h = max(16, self.winfo_screenheight())
+            scale = min(1.0, 1920 / phys_w)
+            width = max(16, int(phys_w * scale))
+            height = max(16, int(phys_h * scale))
+            self._video_thread = FrameProducer(paths, width, height)
+            self._video_thread.start()
+            self._video_job = self.after(50, self._poll_video)
+        except Exception:
+            self._video_thread = None
+
+    def _poll_video(self) -> None:
+        if self._closed or self._video_thread is None:
+            return
+        try:
+            frame = self._video_thread.frames.get_nowait()
+        except queue.Empty:
+            frame = None
+        if frame is not None:
+            try:
+                self._video_photo = ImageTk.PhotoImage(frame)
+                if self._video_item is None:
+                    # رفع الـ Canvas فوق صورة المشهد (Misc.tkraise لترتيب النوافذ، لأن Canvas.tkraise خاص بالعناصر)، والكارت يبقى فوقه
+                    tk.Misc.tkraise(self._video_canvas)
+                    self._video_item = self._video_canvas.create_image(
+                        0, 0, anchor="nw", image=self._video_photo
+                    )
+                    if self._card is not None:
+                        self._card.tkraise()
+                else:
+                    self._video_canvas.itemconfigure(self._video_item, image=self._video_photo)
+            except Exception as exc:
+                print("video frame error:", repr(exc), flush=True)
+        if self._video_thread.is_alive():
+            self._video_job = self.after(33, self._poll_video)
+        else:
+            self._video_job = None
+
     def _make_scene_image(self):
         phys_w = max(320, self.winfo_screenwidth())
         phys_h = max(240, self.winfo_screenheight())
@@ -272,7 +330,13 @@ class AdhanScreen(ctk.CTkToplevel):
         if self._closed:
             return
         self._closed = True
-        for job in (self._count_job, self._close_job):
+        if self._video_thread is not None:
+            try:
+                self._video_thread.stop()
+            except Exception:
+                pass
+            self._video_thread = None
+        for job in (self._count_job, self._close_job, self._video_job):
             if job is not None:
                 try:
                     self.after_cancel(job)
@@ -280,6 +344,7 @@ class AdhanScreen(ctk.CTkToplevel):
                     pass
         self._count_job = None
         self._close_job = None
+        self._video_job = None
         try:
             if self.winfo_exists():
                 self.destroy()
