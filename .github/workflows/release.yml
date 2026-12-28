@@ -37,9 +37,9 @@ jobs:
       - name: Download build artifacts
         run: |
           mkdir -p release_assets
-          gh run download "$DESKTOP_RUN" --dir artifacts
+          gh run download "$DESKTOP_RUN" --repo ${{ github.repository }} --dir artifacts
           if [ -n "$ANDROID_RUN" ]; then
-            gh run download "$ANDROID_RUN" --dir artifacts || true
+            gh run download "$ANDROID_RUN" --repo ${{ github.repository }} --dir artifacts || true
           fi
           cp artifacts/Salaty-windows-latest/Salaty.exe release_assets/Salaty-Windows-x64.exe
           tar -czf release_assets/Salaty-Linux-x64.tar.gz -C artifacts/Salaty-ubuntu-latest Salaty
@@ -50,10 +50,10 @@ jobs:
 
       - name: Create or update release
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release_assets/* --clobber
+          if gh release view "$TAG" --repo ${{ github.repository }} >/dev/null 2>&1; then
+            gh release upload "$TAG" release_assets/* --clobber --repo ${{ github.repository }}
           else
-            gh release create "$TAG" release_assets/* \
+            gh release create "$TAG" release_assets/* --repo ${{ github.repository }} \
               --title "Salaty $TAG" \
               --notes "Salaty prayer times with adhan videos. Assets: Windows exe, Linux tar.gz, Android APK. Created by FZA3HA."
           fi
