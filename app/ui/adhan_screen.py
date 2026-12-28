@@ -26,10 +26,12 @@ class AdhanScreen(ctk.CTkToplevel):
         on_stop,
         on_iqama,
         ui_scale: float = 1.0,
+        close_at: datetime | None = None,
     ) -> None:
         super().__init__(master)
         self._event = event
         self._iqama_at = iqama_at
+        self._close_at = close_at  # موعد انتهاء صوت الأذان — تُقفل الشاشة عنده
         self._on_stop = on_stop
         self._on_iqama = on_iqama
         self._scale = ui_scale
@@ -218,8 +220,9 @@ class AdhanScreen(ctk.CTkToplevel):
     def _tick_count(self) -> None:
         if self._closed or self._iqama_phase:
             return
+        anchor = self._iqama_at or self._close_at
+        now = datetime.now(tz=anchor.tzinfo) if anchor is not None else datetime.now().astimezone()
         if self._iqama_at is not None:
-            now = datetime.now(tz=self._iqama_at.tzinfo)
             remaining = int((self._iqama_at - now).total_seconds())
             if remaining <= 0:
                 self._enter_iqama_phase()
@@ -228,6 +231,10 @@ class AdhanScreen(ctk.CTkToplevel):
             minutes, seconds = divmod(rest, 60)
             clock = i18n.localize_digits(f"{hours:02d}:{minutes:02d}:{seconds:02d}")
             self.count_label.configure(text=f"{i18n.t('iqama_in')}  {clock}")
+        # انتهى صوت الأذان والإقامة لم يحن وقتها بعد — تُقفل الشاشة الآن.
+        if self._close_at is not None and now >= self._close_at:
+            self.close()
+            return
         self._count_job = self.after(500, self._tick_count)
 
     def _enter_iqama_phase(self) -> None:

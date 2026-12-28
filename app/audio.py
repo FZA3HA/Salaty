@@ -188,6 +188,16 @@ class AudioPlayer:
             return False
         return self.play(paths, volume)
 
+    def playlist_duration(self, prayer_key: str, config=None) -> float | None:
+        """المدة الكلية المتوقعة لتشغيل أذان الصلاة (بالثواني)، أو None إن لم توجد ملفات."""
+        paths = playlist(prayer_key, config)
+        if not paths:
+            return None
+        total = sum(self._duration(path) for path in paths)
+        if len(paths) > 1:
+            total += 0.8 * (len(paths) - 1)  # فاصل بين الملفات في _run
+        return total
+
     def play_alert(self, volume: int | None = None) -> None:
         """تنبيه قصير، يُستخدم قبل الأذان وعند تفويت الصلاة."""
         path = alert_path()

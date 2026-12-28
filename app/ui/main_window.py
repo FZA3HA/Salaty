@@ -1043,6 +1043,10 @@ class MainWindow(ctk.CTk):
         hijri_text = hijri_date(now.date()) or ""
         if i18n.is_rtl() and hijri_text:
             hijri_text = "\u200f" + hijri_text
+        # تُقفل الشاشة عند انتهاء صوت الأذان فعلياً (+ ثانية سماح)،
+        # بدل الانتظار حتى وقت الإقامة الذي قد يتأخر 15-20 دقيقة.
+        duration = self.audio.playlist_duration(event.prayer_key, self.config)
+        close_at = now + timedelta(seconds=duration + 1.0) if duration else None
         self.adhan_screen = AdhanScreen(
             self,
             event,
@@ -1052,6 +1056,7 @@ class MainWindow(ctk.CTk):
             on_stop=self._stop_adhan,
             on_iqama=lambda: self.audio.play_alert(self._event_volume()),
             ui_scale=float(self.config.ui.ui_scale),
+            close_at=close_at,
         )
 
     def _drain_queue(self) -> None:
