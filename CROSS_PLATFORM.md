@@ -1,21 +1,21 @@
-# Salaty — one repo, every platform
+# Salaty — one repo: Windows, Linux and Android
 
 Salaty is a prayer-times tray app (Egyptian General Authority of Survey method,
-fully offline after the first location lookup). This repository is structured so
-**one codebase** ships to every desktop OS, and the same core engine is reused
-for mobile.
+fully offline after the first location lookup). This repository ships to
+Windows and Linux desktops, and the same core engine is reused for Android.
 
 ## Repository layout
 
 | Path | What |
 | --- | --- |
-| `main.py` | Desktop entry point (Windows / Linux / macOS) |
+| `main.py` | Desktop entry point (Windows / Linux) |
 | `app/` | Shared core + UI: `prayer_times.py`, `reminders.py`, `hijri.py`, `config.py`, `ui/` |
 | `app/ui/` | Main window, Settings, glass popup, full-screen adhan screen |
-| `app/autostart.py` | Platform autostart: Windows registry, Linux `.desktop`, macOS LaunchAgent |
+| `app/autostart.py` | Platform autostart: Windows registry, Linux `.desktop` |
 | `build_exe.py` | PyInstaller build for the current desktop OS |
-| `.github/workflows/build.yml` | CI: builds Windows + Linux + macOS binaries on every `v*` tag |
-| `mobile/` | Kivy skeleton for Android sharing the same `app/` core |
+| `.github/workflows/build.yml` | CI: builds Windows + Linux binaries on every `v*` tag |
+| `.github/workflows/android.yml` | CI: builds the Android APK on every `v*` tag |
+| `mobile/` | Kivy app for Android sharing the same `app/` core |
 | `assets/` | Logo (transparent PNG), icons, bundled adhan audio |
 
 ## Desktop builds
@@ -25,7 +25,7 @@ pip install -r requirements.txt pyinstaller
 python build_exe.py        # dist/Salaty.exe on Windows, dist/Salaty elsewhere
 ```
 
-Or push a tag and let GitHub Actions build all three operating systems:
+Or push a tag and let GitHub Actions build both operating systems:
 
 ```bash
 git tag v2.2.0 && git push origin v2.2.0
@@ -38,8 +38,6 @@ git tag v2.2.0 && git push origin v2.2.0
 - **Linux** — autostart via `~/.config/autostart/salaty.desktop`; tray uses
   AppIndicator (install `libappindicator3-1` on Debian/Ubuntu). Glass/acrylic
   and the global hotkey are Windows-only and degrade gracefully.
-- **macOS** — autostart via a LaunchAgent plist in
-  `~/Library/LaunchAgents/com.fza3ha.salaty.plist`; tray via pystray.
 
 ## Mobile
 
@@ -57,7 +55,7 @@ python mobile/main.py      # preview on desktop
 ```
 
 APK packaging uses [Buildozer](https://github.com/kivy/buildozer) on
-Linux/macOS (needs the Android SDK/NDK), or the **Build Android APK**
+Linux (needs the Android SDK/NDK), or the **Build Android APK**
 GitHub Actions workflow (`.github/workflows/android.yml`), which copies
 `app/` + `assets/` beside the entry point, runs `buildozer android debug`,
 and uploads the APK as a workflow artifact. Remaining mobile work:
@@ -69,15 +67,9 @@ and uploads the APK as a workflow artifact. Remaining mobile work:
 
 ### iOS
 
-The same Kivy app (`mobile/main.py`) targets iOS through
-[kivy-ios](https://github.com/kivy/kivy-ios): the `.github/workflows/ios.yml`
-workflow runs on a macOS runner, builds the Kivy recipes, generates the Xcode
-project, and packages an **unsigned** `.ipa` artifact (usable via sideload
-resigning). Installing on a real device, TestFlight, and the App Store
-require a Mac with Xcode and a paid Apple Developer account for signing.
-The app core (`app/`) is platform-independent Python, so the timing engine
-carries over unchanged; the tray, autostart, and glass code paths are
-desktop-only and are already guarded by platform checks.
+iOS is **intentionally not included** in this repository for now — only
+Windows, Linux and Android are shipped. The `mobile/` Kivy app is packaged
+for Android only (see the Android workflow above).
 
 ## Sharing one engine everywhere
 
@@ -93,7 +85,7 @@ This folder is ready to push as-is:
 ```bash
 git init
 git add -A
-git commit -m "Salaty 2.2.0 — prayer times for Windows, Linux, macOS, Android"
+git commit -m "Salaty 2.2.0 — prayer times for Windows, Linux and Android"
 git branch -M main
 git remote add origin https://github.com/<your-username>/Salaty.git
 git push -u origin main
@@ -101,4 +93,5 @@ git push -u origin main
 
 Create `Salaty` as a **public** repository on GitHub first (or with
 `gh repo create Salaty --public --source=. --push` if the GitHub CLI is
-installed), then tag `v2.2.0` to trigger the three-OS build.
+installed), then tag `v2.2.0` to trigger the Windows/Linux desktop builds
+and the Android APK build.

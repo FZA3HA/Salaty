@@ -1,4 +1,4 @@
-name: Build Salaty (Windows / Linux / macOS)
+name: Build Salaty (Windows / Linux)
 
 on:
   push:
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        os: [windows-latest, ubuntu-latest]
     steps:
       - uses: actions/checkout@v4
 
