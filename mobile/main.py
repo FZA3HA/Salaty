@@ -35,6 +35,22 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 HERE = Path(__file__).resolve().parent
 
+
+def _stage_log(message: str) -> None:
+    """سجل مراحل التشغيل في التخزين الخارجي الخاص بالتطبيق (للتشخيص عبر ADB)."""
+    try:
+        base = os.environ.get("ANDROID_EXTERNAL_STORAGE_PATH")
+        if not base:
+            return
+        path = Path(base) / "salaty_stage.log"
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(message + "\n")
+    except Exception:
+        pass
+
+
+_stage_log("module start")
+
 try:
     from kivy.app import App
     from kivy.clock import Clock
@@ -51,11 +67,15 @@ except Exception:  # pragma: no cover
     print("Kivy is not installed. Run: pip install -r mobile/requirements.txt")
     raise SystemExit(0)
 
+_stage_log("kivy imports done")
+
 from app import config as config_module
 from app import i18n, updater
 from app.hijri import format_date as hijri_date
 from app.constants import assets_dir
 from app.prayer_times import PrayerEngine
+
+_stage_log("app imports done")
 
 BG = (0.043, 0.051, 0.067, 1)
 SURFACE = (0.07, 0.082, 0.106, 1)
@@ -146,6 +166,7 @@ def _rounded_bg(widget, color):
 class SalatyMobileApp(App):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
+        _stage_log("app init")
         self._cfg = None
         self._engine = None
         self._config_file = None
@@ -193,6 +214,7 @@ class SalatyMobileApp(App):
         return root
 
     def _startup_log(self, message: str) -> None:
+        _stage_log(message)
         try:
             path = Path(self.user_data_dir) / "startup.log"
             path.parent.mkdir(parents=True, exist_ok=True)
