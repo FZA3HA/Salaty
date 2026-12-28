@@ -58,6 +58,12 @@ jobs:
           SDKMANAGER="$(find /usr/local/lib/android/sdk -name sdkmanager -type f 2>/dev/null | head -n 1)"
           echo "sdkmanager: $SDKMANAGER"
           if [ -n "$SDKMANAGER" ]; then
+            CMDLINE_DIR="$(dirname "$(dirname "$SDKMANAGER")")"
+            mkdir -p "$SDK_ROOT/cmdline-tools" "$SDK_ROOT/tools"
+            cp -r "$CMDLINE_DIR" "$SDK_ROOT/cmdline-tools/latest"
+            cp -r "$CMDLINE_DIR/bin" "$SDK_ROOT/tools/bin"
+            cp -r "$CMDLINE_DIR/lib" "$SDK_ROOT/tools/lib"
+            test -x "$SDK_ROOT/tools/bin/sdkmanager" && echo "buildozer sdkmanager layout OK"
             yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" "build-tools;38.0.0-rc2" "platforms;android-34" "platform-tools" || true
           fi
           ls "$SDK_ROOT" || true
