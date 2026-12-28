@@ -18,8 +18,10 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-# مزود PIL ضروري لتشكيل العربية صح (مع arabic_reshaper) وخطوط TTF الحديثة.
-os.environ.setdefault("KIVY_TEXT", "pil")
+# مزود PIL ضروري لتشكيل العربية على الديسكتوب؛ على أندرويد SDL2 أثبت ولا يعلّق،
+# والتشكيل العربي يتم يدوياً بـ _shape أدناه في الحالتين.
+if not sys.platform.startswith("android"):
+    os.environ.setdefault("KIVY_TEXT", "pil")
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -153,6 +155,7 @@ class SalatyMobileApp(App):
     # ------------------------------------------------------------------ #
     def build(self):
         self.title = "Salaty"
+        self._startup_log("build start")
         try:
             Window.clearcolor = BG
             Window.size = (420, 820)  # للمعاينة على الديسكتوب؛ على أندرويد ملء الشاشة
@@ -165,14 +168,25 @@ class SalatyMobileApp(App):
             self._engine = PrayerEngine(self._cfg.location, self._cfg.times)
         except Exception:
             self._engine = None
+        self._startup_log("config+engine ok")
         try:
             root = self._build_root()
         except Exception as exc:  # لا نغلق أبداً عند الفتح — شاشة احتياطية تعرض الخطأ
+            self._startup_log(f"build_root failed: {exc!r}")
             return self._fallback_root(exc)
+        self._startup_log("root built")
         Clock.schedule_interval(self._refresh, 1.0)
         if self._cfg.ui.auto_update:
             threading.Thread(target=self._check_update_mobile, daemon=True).start()
         return root
+
+    def _startup_log(self, message: str) -> None:
+        try:
+            path = Path(self.user_data_dir) / "startup.log"
+            with path.open("a", encoding="utf-8") as handle:
+                handle.write(f"{datetime.now().isoformat()} {message}\n")
+        except Exception:
+            pass
 
     def _fallback_root(self, error: Exception):
         box = BoxLayout(orientation="vertical", padding=24, spacing=12)
