@@ -829,6 +829,13 @@ class MainWindow(ctk.CTk):
             slot = today.get(key)
             self.canvas.itemconfigure(row["time"], text=slot.format(hour_format) if slot else "—")
 
+        # ظهر الجمعة يُعرض باسم «صلاة الجمعة» في يومه فقط.
+        if "dhuhr" in self._rows:
+            dhuhr_name = i18n.prayer_name_for("dhuhr", today.day)
+            if getattr(self, "_dhuhr_name", None) != dhuhr_name:
+                self._dhuhr_name = dhuhr_name
+                self.canvas.itemconfigure(self._rows["dhuhr"]["name"], text=dhuhr_name)
+
         active = None
         if next_prayer is not None and not next_prayer.is_tomorrow:
             active = next_prayer.slot.key
@@ -913,7 +920,7 @@ class MainWindow(ctk.CTk):
         self.canvas.itemconfigure(self._texts["hero_hijri"], text=hijri_text)
 
         pre_minutes = (
-            self.config.reminders.pre_for(next_prayer.slot.key)
+            self.config.reminders.pre_for(next_prayer.slot.key, next_prayer.slot.time)
             if next_prayer is not None
             else self.config.reminders.pre_minutes
         )
@@ -982,6 +989,16 @@ class MainWindow(ctk.CTk):
             notifier.notify(event.title, event.body, silent=True)
             if self.tray is not None:
                 self.tray.notify(event.title, event.body)
+            # إشعارات ويندوز الصامتة قد تُكتم (Focus Assist) أو تُدفن في مركز
+            # الإشعارات فلا يراها المستخدم — النافذة الزجاجية تضمن ظهورها فعلياً
+            # وتختفي تلقائياً بعد 5 ثوانٍ (بلا أزرار لأنها بلا إجراءات).
+            if self.popup is not None and not self.popup.is_visible():
+                self.popup.show_event(
+                    event,
+                    on_prayed=self._prayed,
+                    on_snooze=self._snooze,
+                    snooze_minutes=self.config.reminders.snooze_minutes,
+                )
             return
 
         if (

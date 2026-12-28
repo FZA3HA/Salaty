@@ -27,7 +27,7 @@ class PrayerSlot:
 
     @property
     def name(self) -> str:
-        return prayer_name(self.key)
+        return _i18n.prayer_name_for(self.key, self.time)
 
     def format(self, hour_format: str = "12") -> str:
         return format_clock(self.time, hour_format)

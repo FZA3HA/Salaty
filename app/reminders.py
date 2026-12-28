@@ -115,7 +115,7 @@ class ReminderEngine:
             return events
 
         # 1) تذكير قبل الأذان (دقائق خاصة بهذه الصلاة)
-        pre = settings.pre_for(slot.key)
+        pre = settings.pre_for(slot.key, slot.time)
         if pre > 0 and not self._seen("pre", key):
             start = slot.time - timedelta(minutes=pre)
             if start <= now < slot.time:
@@ -125,11 +125,11 @@ class ReminderEngine:
                         kind="pre",
                         prayer_key=slot.key,
                         key=key,
-                        title=i18n.t("pre_title", prayer=i18n.prayer_name(slot.key)),
+                        title=i18n.t("pre_title", prayer=i18n.prayer_name_for(slot.key, slot.time)),
                         body=i18n.t(
                             "pre_body",
                             duration=i18n.minutes_text(pre),
-                            prayer=i18n.prayer_name(slot.key),
+                            prayer=i18n.prayer_name_for(slot.key, slot.time),
                             time=clock,
                         ),
                         clock=clock,
@@ -148,7 +148,7 @@ class ReminderEngine:
                         prayer_key=slot.key,
                         key=key,
                         title=i18n.t(
-                            "adhan_title", prayer=i18n.prayer_name(slot.key)
+                            "adhan_title", prayer=i18n.prayer_name_for(slot.key, slot.time)
                         ),
                         body=i18n.t(
                             "adhan_body",
@@ -172,7 +172,7 @@ class ReminderEngine:
                         prayer_key=slot.key,
                         key=key,
                         title=i18n.t(
-                            "catchup_title", prayer=i18n.prayer_name(slot.key)
+                            "catchup_title", prayer=i18n.prayer_name_for(slot.key, slot.time)
                         ),
                         body=i18n.t("catchup_body", time=clock),
                         clock=clock,
@@ -217,10 +217,10 @@ class ReminderEngine:
                             prayer_key=slot.key,
                             key=key,
                             title=i18n.t(
-                                "iqama_title", prayer=i18n.prayer_name(slot.key)
+                                "iqama_title", prayer=i18n.prayer_name_for(slot.key, slot.time)
                             ),
                             body=i18n.t(
-                                "iqama_body", prayer=i18n.prayer_name(slot.key)
+                                "iqama_body", prayer=i18n.prayer_name_for(slot.key, slot.time)
                             ),
                             clock=clock,
                         )
@@ -241,7 +241,7 @@ class ReminderEngine:
     def _missed_event(
         self, slot: PrayerSlot, key: str, clock: str, now: datetime, final: bool
     ) -> ReminderEvent:
-        name = i18n.prayer_name(slot.key)
+        name = i18n.prayer_name_for(slot.key, slot.time)
         elapsed = max(1, int((now - slot.time).total_seconds() // 60))
         title_key = "missed2_title" if final else "missed_title"
         body_key = "missed2_body" if final else "missed_body"

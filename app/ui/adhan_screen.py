@@ -121,7 +121,13 @@ class AdhanScreen(ctk.CTkToplevel):
                 self._video_canvas.create_image(logo_cx, logo_cy, image=self._logo_photo)
             except Exception:
                 pass
-        prayer_text = i18n.prayer_name(event.prayer_key) if event.prayer_key else event.title
+        prayer_text = (
+            i18n.prayer_name_for(
+                event.prayer_key, self._iqama_at or datetime.now().astimezone()
+            )
+            if event.prayer_key
+            else event.title
+        )
         font = (theme.FONT_FAMILY, -max(20, int(54 * sf)), "bold")
         # ظل خفيف خلف الاسم لتحسين الوضوح فوق أي فيديو
         self._video_canvas.create_text(

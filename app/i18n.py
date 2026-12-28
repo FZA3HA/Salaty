@@ -137,6 +137,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "per_prayer_hint": "لكل صلاة: التفعيل، والتنبيه قبلها (دقائق)، والإقامة بعدها (دقائق).",
         "pre_short": "قبل الأذان",
         "iqama_short": "الإقامة",
+        "jumuah_name": "صلاة الجمعة",
+        "jumuah_pre": "التذكير قبل صلاة الجمعة (دقائق) — فارغ = نفس الظهر",
         "appearance": "المظهر",
         "appearance_dark": "غامق",
         "appearance_light": "فاتح",
@@ -284,6 +286,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "per_prayer_hint": "For every prayer: enable it, reminder before it (minutes), and iqama after it (minutes).",
         "pre_short": "Before",
         "iqama_short": "Iqama",
+        "jumuah_name": "Jumu'ah prayer",
+        "jumuah_pre": "Reminder before Jumu'ah (minutes) — empty = same as Dhuhr",
         "appearance": "Appearance",
         "appearance_dark": "Dark",
         "appearance_light": "Light",
@@ -354,6 +358,17 @@ def prayer_name(key: str) -> str:
     from .constants import PRAYER_NAMES
 
     return PRAYER_NAMES.get(_LANG, PRAYER_NAMES["ar"]).get(key, key)
+
+
+def prayer_name_for(key: str, moment=None) -> str:
+    """اسم الصلاة في سياق يومها: ظهر الجمعة يُسمى «صلاة الجمعة»."""
+    if key == "dhuhr" and moment is not None:
+        try:
+            if moment.weekday() == 4:  # الجمعة
+                return t("jumuah_name")
+        except Exception:
+            pass
+    return prayer_name(key)
 
 
 _AR_DIGITS = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")

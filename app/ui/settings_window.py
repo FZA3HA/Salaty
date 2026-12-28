@@ -494,6 +494,14 @@ class SettingsWindow(ctk.CTkToplevel):
             self._prayer_row(body, key, row)
             row += 1
 
+        theme.section_title(body, i18n.t("jumuah_name")).grid(
+            row=row, column=0, sticky="w", pady=(10, 2)
+        )
+        row += 1
+        self.jumuah_pre_var = ctk.StringVar(value="")
+        self._number_row(body, i18n.t("jumuah_pre"), self.jumuah_pre_var, row)
+        row += 1
+
         theme.divider(body).grid(row=row, column=0, sticky="ew", pady=(12, 12))
         row += 1
         self.missed1_var = ctk.StringVar(value="15")
@@ -1030,6 +1038,9 @@ class SettingsWindow(ctk.CTkToplevel):
             variable.set(str(reminders.iqama_for(key)))
         for key, variable in self.pre_vars.items():
             variable.set(str(reminders.pre_for(key)))
+        self.jumuah_pre_var.set(
+            "" if reminders.pre_jumuah < 0 else str(reminders.pre_jumuah)
+        )
         for key, switch in self.notify_switches.items():
             if reminders.notify_for(key):
                 switch.select()
@@ -1148,6 +1159,10 @@ class SettingsWindow(ctk.CTkToplevel):
                 f"pre_{key}",
                 self._number(variable, reminders.pre_minutes, 0, 60),
             )
+        jumuah_text = self.jumuah_pre_var.get().strip()
+        reminders.pre_jumuah = (
+            -1 if not jumuah_text else self._number(self.jumuah_pre_var, 60, 0, 240)
+        )
         for key, switch in self.notify_switches.items():
             setattr(reminders, f"notify_{key}", bool(switch.get()))
         reminders.missed_first_minutes = self._number(self.missed1_var, 15, 1, 180)

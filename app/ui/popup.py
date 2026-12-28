@@ -157,7 +157,8 @@ class ReminderPopup(ctk.CTkToplevel):
             self._hide_job = None
         if not event.actions:
             # كل النوافذ المعلوماتية تختفي بعد 5 ثوانٍ — عدا تذكير الصلاة (بأزرار) فيظل حتى الإغلاق.
-            self._hide_job = self.after(5000, self.hide)
+            delay = 15000 if event.kind == "salawat" else 5000
+            self._hide_job = self.after(delay, self.hide)
 
     def is_visible(self) -> bool:
         return self._visible

@@ -95,6 +95,8 @@ class ReminderSettings:
     pre_asr: int = 10
     pre_maghrib: int = 10
     pre_isha: int = 10
+    # دقائق التنبيه قبل صلاة الجمعة (يوم الجمعة فقط) — ‎-1‎ يعني اتبع ظهر العادي
+    pre_jumuah: int = -1
     missed_first_minutes: int = 15
     missed_second_minutes: int = 30
     snooze_minutes: int = 10
@@ -106,7 +108,14 @@ class ReminderSettings:
     def iqama_for(self, key: str) -> int:
         return max(0, int(getattr(self, f"iqama_{key}", 0) or 0))
 
-    def pre_for(self, key: str) -> int:
+    def pre_for(self, key: str, moment=None) -> int:
+        # يوم الجمعة: لصلاة الجمعة تذكير قبلي خاص يحدده المستخدم (pre_jumuah)
+        if key == "dhuhr" and moment is not None:
+            try:
+                if moment.weekday() == 4 and int(self.pre_jumuah) >= 0:
+                    return max(0, min(240, int(self.pre_jumuah)))
+            except Exception:
+                pass
         return max(0, min(60, int(getattr(self, f"pre_{key}", self.pre_minutes) or 0)))
 
     def notify_for(self, key: str) -> bool:
@@ -218,6 +227,7 @@ class AppConfig:
             setattr(r, pre_name, max(0, min(60, int(getattr(r, pre_name, r.pre_minutes) or 0))))
             notify_name = f"notify_{key}"
             setattr(r, notify_name, bool(getattr(r, notify_name, True)))
+        r.pre_jumuah = max(-1, min(240, int(getattr(r, "pre_jumuah", -1) or 0)))
         r.missed_first_minutes = max(1, min(180, int(r.missed_first_minutes or 15)))
         r.missed_second_minutes = max(
             r.missed_first_minutes + 1, min(360, int(r.missed_second_minutes or 30))
