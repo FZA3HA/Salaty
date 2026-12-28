@@ -65,6 +65,8 @@ jobs:
             test -x "$SDK_ROOT/tools/bin/sdkmanager" && echo "buildozer sdkmanager layout OK"
             yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" "build-tools;38.0.0-rc2" "platforms;android-35" "platform-tools" || true
           fi
+          # Buildozer يبحث عن aidl في مجلد بالاسم المُطبَّع (38.0.0rc2) بينما الحقيقي 38.0.0-rc2
+          ln -sfn 38.0.0-rc2 "$SDK_ROOT/build-tools/38.0.0rc2" || true
           ls "$SDK_ROOT" || true
           ls "$SDK_ROOT/build-tools" || true
 
