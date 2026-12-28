@@ -5,7 +5,7 @@ from __future__ import annotations
 import queue
 import random
 import tkinter as tk
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import customtkinter as ctk
 from PIL import Image, ImageDraw, ImageFilter, ImageTk
@@ -39,12 +39,8 @@ class AdhanScreen(ctk.CTkToplevel):
         self._on_iqama = on_iqama
         self._scale = ui_scale
         self._closed = False
-        self._iqama_phase = False
         self._count_job = None
         self._close_job = None
-        self._logo_image = None
-        self._card = None
-        self._scene_label = None
         self._video_canvas = None
         self._video_item = None
         self._video_photo = None
@@ -72,9 +68,10 @@ class AdhanScreen(ctk.CTkToplevel):
         self.lift()
         self.focus_force()
         self.bind("<Escape>", lambda _event: self.close())
+        if self._close_at is None:
+            # لا صوت معروف المدة — إغلاق احتياطي بعد 30 ثانية بدل البقاء للأبد.
+            self._close_at = datetime.now().astimezone() + timedelta(seconds=30)
         self._tick_count()
-        if self._iqama_at is None:
-            self._enter_iqama_phase()
 
     # ------------------------------------------------------------------ #
     def _font(self, size: int, bold: bool = False):
@@ -89,123 +86,74 @@ class AdhanScreen(ctk.CTkToplevel):
         outer = ctk.CTkFrame(self, fg_color=theme.BG, corner_radius=0)
         outer.pack(fill="both", expand=True)
 
-        # خلفية مشهدية مرسومة برمجياً (سماء ونجوم وقمر وصورة جامع) خلف البطاقة،
-        # وCanvas فارغ تحتها مخصص لفريمات فيديو الأذان إن وُجد (يُرفع عند أول فريم).
+        # خلفية واحدة على الـ Canvas: المشهد الثابت افتراضياً، وتُستبدل بفريمات
+        # الفيديو عند وصولها — وفوقها اللوجو واسم الصلاة بشفافية على الجنب.
         self._video_canvas = tk.Canvas(outer, highlightthickness=0, bd=0, bg="#000000")
         self._video_canvas.place(x=0, y=0, relwidth=1, relheight=1)
         self._scene_ctk = self._make_scene_image()
-        self._scene_label = ctk.CTkLabel(outer, text="", image=self._scene_ctk)
-        self._scene_label.place(x=0, y=0, relwidth=1, relheight=1)
-
-        card_w = min(700, max(340, self._logical_w - 72))
-        card_h = min(720, max(420, self._logical_h - 72))
-        card = ctk.CTkFrame(
-            outer,
-            fg_color=theme.SURFACE_ALT,
-            corner_radius=28,
-            border_width=1,
-            border_color=theme.GOLD_LINE,
-            width=card_w,
-            height=card_h,
+        self._bg_photo = ImageTk.PhotoImage(self._scene_pil)
+        self._video_item = self._video_canvas.create_image(
+            0, 0, anchor="nw", image=self._bg_photo
         )
-        card.place(relx=0.5, rely=0.5, anchor="center")
-        self._card = card
-        card.grid_columnconfigure(0, weight=1)
-        card.grid_rowconfigure(0, weight=1)  # صف مسافة مرن علوي لتوسيط المحتوى عمودياً
 
-        row = 1  # الصف 0 مسافة فارغة، والمحتوى يبدأ من 1 ككتلة واحدة
+        phys_w = max(16, self.winfo_screenwidth())
+        sf = phys_w / max(1, self._logical_w)
+        margin = int(36 * sf)
+        logo_px = max(24, int(92 * sf))
+        logo_cy = margin + logo_px // 2
+        if rtl:
+            logo_cx = phys_w - margin - logo_px // 2
+            name_x = logo_cx - logo_px // 2 - int(16 * sf)
+            name_anchor = "e"
+        else:
+            logo_cx = margin + logo_px // 2
+            name_x = logo_cx + logo_px // 2 + int(16 * sf)
+            name_anchor = "w"
         logo_path = assets_dir() / "img" / "emblem.png"  # شعار شفاف الخلفية أصلاً
         if logo_path.is_file():
             try:
-                image = Image.open(logo_path)
-                px = int(round(118 * self._scale))
-                self._logo_image = ctk.CTkImage(
-                    light_image=image, dark_image=image, size=(px, px)
+                logo_image = (
+                    Image.open(logo_path)
+                    .convert("RGBA")
+                    .resize((logo_px, logo_px), Image.Resampling.LANCZOS)
                 )
-                ctk.CTkLabel(card, text="", image=self._logo_image).grid(
-                    row=row, column=0, pady=(34, 2)
-                )
-                row += 1
+                self._logo_photo = ImageTk.PhotoImage(logo_image)
+                self._video_canvas.create_image(logo_cx, logo_cy, image=self._logo_photo)
             except Exception:
                 pass
-
-        ctk.CTkLabel(
-            card,
-            text=i18n.t("app_name"),
-            font=self._font(15, bold=True),
-            text_color=theme.GOLD,
-        ).grid(row=row, column=0, pady=(0, 6))
-        row += 1
-
-        self.title_label = ctk.CTkLabel(
-            card,
-            text=i18n.prayer_name(event.prayer_key) if event.prayer_key else event.title,
-            font=self._font(68, bold=True),
-            text_color=theme.GOLD,
+        prayer_text = i18n.prayer_name(event.prayer_key) if event.prayer_key else event.title
+        font = (theme.FONT_FAMILY, -max(20, int(54 * sf)), "bold")
+        # ظل خفيف خلف الاسم لتحسين الوضوح فوق أي فيديو
+        self._video_canvas.create_text(
+            name_x + 3, logo_cy + 3, text=prayer_text, anchor=name_anchor, font=font, fill="#000000"
         )
-        self.title_label.grid(row=row, column=0, padx=24, pady=(0, 2))
-        row += 1
-
-        self.clock_label = ctk.CTkLabel(
-            card,
-            text=f"{i18n.t('adhan_at')}  ·  {event.clock}" if event.clock else event.title,
-            font=self._font(22),
-            text_color=theme.TEXT_MUTED,
+        self._video_canvas.create_text(
+            name_x, logo_cy, text=prayer_text, anchor=name_anchor, font=font, fill=theme.GOLD
         )
-        self.clock_label.grid(row=row, column=0, pady=(0, 4))
-        row += 1
 
-        self.count_label = ctk.CTkLabel(
-            card,
-            text="",
-            font=self._font(24, bold=True),
-            text_color=theme.TEXT,
-        )
-        self.count_label.grid(row=row, column=0, pady=(2, 6))
-        row += 1
-
-        ctk.CTkLabel(
-            card,
-            text=i18n.t("reminder_phrase"),
-            font=self._font(18),
-            text_color=theme.TEXT_MUTED,
-        ).grid(row=row, column=0, pady=(0, 8))
-        row += 1
-
-        dates = "  ·  ".join(part for part in (gregorian_text, hijri_text) if part)
-        if dates:
-            ctk.CTkLabel(
-                card,
-                text=dates,
-                font=self._font(15),
-                text_color=theme.GOLD_SOFT,
-                justify="center",
-            ).grid(row=row, column=0, padx=24, pady=(0, 10))
-            row += 1
-
-        buttons = ctk.CTkFrame(card, fg_color="transparent")
-        buttons.grid(row=row, column=0, pady=(8, 30))
+        stop_w = int(round(200 * self._scale))
+        bg_w = int(round(220 * self._scale))
+        btn_h = int(round(48 * self._scale))
         stop_button = theme.gold_button(
-            buttons,
+            outer,
             text=i18n.t("tray_stop_adhan"),
             command=self._stop,
-            width=int(round(200 * self._scale)),
-            height=int(round(48 * self._scale)),
+            width=stop_w,
+            height=btn_h,
         )
         background_button = theme.secondary_button(
-            buttons,
+            outer,
             text=i18n.t("continue_background"),
             command=self.close,
-            width=int(round(220 * self._scale)),
-            height=int(round(48 * self._scale)),
+            width=bg_w,
+            height=btn_h,
         )
         if rtl:
-            stop_button.grid(row=0, column=1, padx=(10, 0))
-            background_button.grid(row=0, column=0)
+            stop_button.place(relx=1.0, rely=1.0, x=-36, y=-32, anchor="se")
+            background_button.place(relx=1.0, rely=1.0, x=-(36 + stop_w + 10), y=-32, anchor="se")
         else:
-            background_button.grid(row=0, column=0, padx=(0, 10))
-            stop_button.grid(row=0, column=1)
-        card.grid_rowconfigure(row + 1, weight=1)  # مسافة مرنة سفلية متماثلة
+            background_button.place(relx=0.0, rely=1.0, x=36, y=-32, anchor="sw")
+            stop_button.place(relx=0.0, rely=1.0, x=36 + bg_w + 10, y=-32, anchor="sw")
 
     def _start_video(self, event: ReminderEvent) -> None:
         """يشغّل فيديو الأذان (إن وُجد) في الخلفية؛ عند أي فشل يبقى المشهد الثابت."""
@@ -234,16 +182,7 @@ class AdhanScreen(ctk.CTkToplevel):
         if frame is not None:
             try:
                 self._video_photo = ImageTk.PhotoImage(frame)
-                if self._video_item is None:
-                    # رفع الـ Canvas فوق صورة المشهد (Misc.tkraise لترتيب النوافذ، لأن Canvas.tkraise خاص بالعناصر)، والكارت يبقى فوقه
-                    tk.Misc.tkraise(self._video_canvas)
-                    self._video_item = self._video_canvas.create_image(
-                        0, 0, anchor="nw", image=self._video_photo
-                    )
-                    if self._card is not None:
-                        self._card.tkraise()
-                else:
-                    self._video_canvas.itemconfigure(self._video_item, image=self._video_photo)
+                self._video_canvas.itemconfigure(self._video_item, image=self._video_photo)
             except Exception as exc:
                 print("video frame error:", repr(exc), flush=True)
         if self._video_thread.is_alive():
@@ -276,47 +215,18 @@ class AdhanScreen(ctk.CTkToplevel):
         self.geometry(f"{logical_w}x{logical_h}+{work_x}+{work_y}")
 
     def _tick_count(self) -> None:
-        if self._closed or self._iqama_phase:
+        # الشاشة تُقفل عند انتهاء صوت الأذان (close_at) — لا عدّ تنازلي ولا مرحلة إقامة.
+        if self._closed:
             return
-        anchor = self._iqama_at or self._close_at
-        now = datetime.now(tz=anchor.tzinfo) if anchor is not None else datetime.now().astimezone()
-        if self._iqama_at is not None:
-            remaining = int((self._iqama_at - now).total_seconds())
-            if remaining <= 0:
-                self._enter_iqama_phase()
-                return
-            hours, rest = divmod(remaining, 3600)
-            minutes, seconds = divmod(rest, 60)
-            clock = i18n.localize_digits(f"{hours:02d}:{minutes:02d}:{seconds:02d}")
-            self.count_label.configure(text=f"{i18n.t('iqama_in')}  {clock}")
-        # انتهى صوت الأذان والإقامة لم يحن وقتها بعد — تُقفل الشاشة الآن.
+        now = (
+            datetime.now(tz=self._close_at.tzinfo)
+            if self._close_at is not None
+            else datetime.now().astimezone()
+        )
         if self._close_at is not None and now >= self._close_at:
             self.close()
             return
         self._count_job = self.after(500, self._tick_count)
-
-    def _enter_iqama_phase(self) -> None:
-        if self._closed or self._iqama_phase:
-            return
-        self._iqama_phase = True
-        if self._count_job is not None:
-            try:
-                self.after_cancel(self._count_job)
-            except Exception:
-                pass
-            self._count_job = None
-        self.title_label.configure(text=i18n.t("iqama_phrase"), font=self._font(44, bold=True))
-        self.clock_label.configure(
-            text=i18n.t("iqama_title", prayer=i18n.prayer_name(self._event.prayer_key))
-        )
-        self.count_label.configure(text="")
-        try:
-            if self._on_iqama is not None:
-                self._on_iqama()
-        except Exception:
-            pass
-        # شاشة الإقامة معلوماتية: تختفي بعد 5 ثوانٍ مثل باقي النوافذ.
-        self._close_job = self.after(5000, self.close)
 
     # ------------------------------------------------------------------ #
     def _stop(self) -> None:
