@@ -49,6 +49,20 @@ jobs:
           cp -r app mobile/app
           cp -r assets mobile/assets
 
+      - name: Pre-install SDK packages + accept licenses
+        run: |
+          SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
+          mkdir -p "$SDK_ROOT/licenses"
+          printf '24333f8a63b6825ea9c5514f83c2829b004d1fee\nd56f5187479451eabf01fb78af6dfcb131a6481e\n8933bad161af4178b1185d1a37fbf41ea5269c55\n' > "$SDK_ROOT/licenses/android-sdk-license"
+          printf '84831b9409646a918e30573bab4c9c91346d8abd\n' > "$SDK_ROOT/licenses/android-sdk-preview-license"
+          SDKMANAGER="$(find /usr/local/lib/android/sdk -name sdkmanager -type f 2>/dev/null | head -n 1)"
+          echo "sdkmanager: $SDKMANAGER"
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" "build-tools;38.0.0-rc2" "platforms;android-34" "platform-tools" || true
+          fi
+          ls "$SDK_ROOT" || true
+          ls "$SDK_ROOT/build-tools" || true
+
       - name: Build debug APK
         working-directory: mobile
         run: buildozer -v android debug
