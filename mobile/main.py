@@ -22,7 +22,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 # التقط مكان التعليق إن علّق التطبيق قبل أول إطار (يُلغى بعد نجاح بناء الواجهة)
 try:
     faulthandler.enable()
-    faulthandler.dump_traceback_later(12, repeat=False)
+    _fh_file = open(Path(__file__).resolve().parent / "faulthandler.log", "ab", buffering=0)
+    faulthandler.dump_traceback_later(12, repeat=False, file=_fh_file)
 except Exception:
     pass
 
@@ -37,12 +38,9 @@ HERE = Path(__file__).resolve().parent
 
 
 def _stage_log(message: str) -> None:
-    """سجل مراحل التشغيل في التخزين الخارجي الخاص بالتطبيق (للتشخيص عبر ADB)."""
+    """سجل مراحل التشغيل في مجلد التطبيق الداخلي (للتشخيص عبر ADB)."""
     try:
-        base = os.environ.get("ANDROID_EXTERNAL_STORAGE_PATH")
-        if not base:
-            return
-        path = Path(base) / "salaty_stage.log"
+        path = Path(__file__).resolve().parent / "salaty_stage.log"
         with path.open("a", encoding="utf-8") as handle:
             handle.write(message + "\n")
     except Exception:

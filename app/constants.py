@@ -8,7 +8,7 @@ from pathlib import Path
 APP_NAME = "Salaty"
 APP_TITLE_AR = "صلاتي"
 APP_TITLE_EN = "Salaty"
-APP_VERSION = "2.2.23"
+APP_VERSION = "2.2.24"
 APP_ID = "Salaty.PrayerTimes"
 AUTHOR = "fza3ha"
 CONTACT_EMAIL = "fza3ha10@gmail.com"
