@@ -9,7 +9,7 @@ source.dir = .
 source.include_exts = py,png,mp3,wav,json,ttf,otf
 source.exclude_dirs = build,bin,.buildozer,__pycache__
 
-version = 2.2.2
+version = 2.2.3
 
 requirements = python3,kivy,arabic-reshaper,python-bidi,adhanpy,hijridate,tzdata
 
@@ -17,7 +17,7 @@ orientation = portrait
 fullscreen = 1
 
 android.permissions = POST_NOTIFICATIONS
-android.arch = arm64-v8a,armeabi-v7a
+android.archs = arm64-v8a,armeabi-v7a
 # إصدارات مثبّتة معروفة: أحدث Buildozer يطلب build-tools RC غير موجود (38.0.0rc2)
 android.api = 34
 android.minapi = 21
