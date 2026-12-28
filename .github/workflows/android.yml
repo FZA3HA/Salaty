@@ -13,66 +13,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          # Ubuntu 24.04: libncurses5-dev/libtinfo5 لم يعودا موجودين — البديل libncurses-dev
-          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf automake libtool libltdl-dev pkg-config zlib1g-dev libncurses-dev libffi-dev libssl-dev
-
-      - name: Install Buildozer
-        run: pip install 'buildozer==1.5.0' 'cython<3.0'
-
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Pre-install NDK r25c (avoid buildozer downloader bug)
-        run: |
-          mkdir -p ~/.buildozer/android/platform
-          if [ ! -d ~/.buildozer/android/platform/android-ndk-r25c ]; then
-            curl -L -o /tmp/ndk-r25c.zip https://dl.google.com/android/repository/android-ndk-r25c-linux.zip
-            unzip -q /tmp/ndk-r25c.zip -d ~/.buildozer/android/platform
-          fi
-          ln -sfn android-ndk-r25c ~/.buildozer/android/platform/android-ndk-r25.2.9519653
-          ls ~/.buildozer/android/platform/
-
       - name: Prepare sources (core + assets beside mobile entry)
         run: |
           cp -r app mobile/app
           cp -r assets mobile/assets
 
-      - name: Pre-install SDK packages + accept licenses
+      # الصورة الرسمية من فريق Kivy: Buildozer + p4a + SDK/NDK/JDK بمكوّنات متماسكة ومختبرة
+      - name: Build debug APK (official buildozer Docker image)
         run: |
-          SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
-          mkdir -p "$SDK_ROOT/licenses"
-          printf '24333f8a63b6825ea9c5514f83c2829b004d1fee\nd56f5187479451eabf01fb78af6dfcb131a6481e\n8933bad161af4178b1185d1a37fbf41ea5269c55\n' > "$SDK_ROOT/licenses/android-sdk-license"
-          printf '84831b9409646a918e30573bab4c9c91346d8abd\n' > "$SDK_ROOT/licenses/android-sdk-preview-license"
-          SDKMANAGER="$(find /usr/local/lib/android/sdk -name sdkmanager -type f 2>/dev/null | head -n 1)"
-          echo "sdkmanager: $SDKMANAGER"
-          if [ -n "$SDKMANAGER" ]; then
-            CMDLINE_DIR="$(dirname "$(dirname "$SDKMANAGER")")"
-            mkdir -p "$SDK_ROOT/cmdline-tools" "$SDK_ROOT/tools"
-            cp -r "$CMDLINE_DIR" "$SDK_ROOT/cmdline-tools/latest"
-            cp -r "$CMDLINE_DIR/bin" "$SDK_ROOT/tools/bin"
-            cp -r "$CMDLINE_DIR/lib" "$SDK_ROOT/tools/lib"
-            test -x "$SDK_ROOT/tools/bin/sdkmanager" && echo "buildozer sdkmanager layout OK"
-            yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" "build-tools;38.0.0-rc2" "platforms;android-34" "platform-tools" || true
-          fi
-          # Buildozer يبحث عن aidl في مجلد بالاسم المُطبَّع (38.0.0rc2) بينما الحقيقي 38.0.0-rc2
-          ln -sfn 38.0.0-rc2 "$SDK_ROOT/build-tools/38.0.0rc2" || true
-          ls "$SDK_ROOT" || true
-          ls "$SDK_ROOT/build-tools" || true
-
-      - name: Build debug APK
-        working-directory: mobile
-        run: buildozer -v android debug
+          docker run --rm \
+            --volume "$GITHUB_WORKSPACE/mobile:/home/user/hostcwd" \
+            kivy/buildozer:latest android debug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
