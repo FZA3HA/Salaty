@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import sys
+import webbrowser
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -258,10 +259,39 @@ class SalatyMobileApp(App):
         self._status_label = _label("", 14, MUTED)
         content.add_widget(self._status_label)
 
+        # فوتر براندنج ثابت تحت المحتوى (لا يحتاج تمريراً لرؤيته)
+        footer = BoxLayout(
+            orientation="vertical", spacing=2, padding=(10, 8), size_hint_y=None, height=132
+        )
+        _rounded_bg(footer, SURFACE)
+        footer.add_widget(_label("Created by FZA3HA", 17, GOLD))
+        footer.add_widget(_label("FZA3HA — Software Engineer", 13, MUTED))
+        links = BoxLayout(orientation="horizontal", spacing=8, size_hint_y=None, height=40)
+        for text, url in (
+            ("Portfolio", "https://fza3ha.github.io/"),
+            ("GitHub", "https://github.com/FZA3HA"),
+            ("Email", "mailto:fza3ha10@gmail.com"),
+        ):
+            btn = Button(
+                text=text,
+                font_size=13,
+                background_color=(0.094, 0.11, 0.141, 1),
+                color=WHITE,
+                size_hint_y=None,
+                height=40,
+            )
+            btn.bind(on_press=lambda _b, u=url: webbrowser.open(u))
+            links.add_widget(btn)
+        footer.add_widget(links)
+        footer.add_widget(_label("WhatsApp: @fza_3_haa", 12, MUTED))
+
         scroll = ScrollView()
         scroll.add_widget(content)
+        outer = BoxLayout(orientation="vertical")
+        outer.add_widget(scroll)
+        outer.add_widget(footer)
         self._refresh()
-        return scroll
+        return outer
 
     def _gregorian_text(self, moment: datetime) -> str:
         short = not i18n.is_rtl()

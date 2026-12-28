@@ -830,12 +830,17 @@ class SettingsWindow(ctk.CTkToplevel):
             text_color=theme.GOLD,
         ).grid(row=row, column=0, pady=(0, 2))
         row += 1
-        ctk.CTkLabel(
+        created_label = ctk.CTkLabel(
             body,
             text="Created by FZA3HA",
             font=theme.Fonts.body_bold,
             text_color=theme.TEXT,
-        ).grid(row=row, column=0, pady=(0, 0))
+        )
+        created_label.grid(row=row, column=0, pady=(0, 0))
+        created_label.bind(
+            "<Button-1>", lambda _e: self._open_url("https://fza3ha.github.io/")
+        )
+        created_label.configure(cursor="hand2")
         row += 1
         ctk.CTkLabel(
             body,
