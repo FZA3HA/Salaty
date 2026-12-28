@@ -9,7 +9,7 @@ source.dir = .
 source.include_exts = py,png,mp3,wav,json,ttf,otf
 source.exclude_dirs = build,bin,.buildozer,__pycache__
 
-version = 2.2.17
+version = 2.2.18
 
 requirements = python3,kivy,arabic-reshaper,python-bidi,adhanpy,hijridate,tzdata
 

@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import faulthandler
 import os
 import sys
 import threading
@@ -17,6 +18,13 @@ import webbrowser
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+# التقط مكان التعليق إن علّق التطبيق قبل أول إطار (يُلغى بعد نجاح بناء الواجهة)
+try:
+    faulthandler.enable()
+    faulthandler.dump_traceback_later(12, repeat=False)
+except Exception:
+    pass
 
 # مزود PIL ضروري لتشكيل العربية على الديسكتوب؛ على أندرويد SDL2 أثبت ولا يعلّق،
 # والتشكيل العربي يتم يدوياً بـ _shape أدناه في الحالتين.
@@ -175,6 +183,10 @@ class SalatyMobileApp(App):
             self._startup_log(f"build_root failed: {exc!r}")
             return self._fallback_root(exc)
         self._startup_log("root built")
+        try:
+            faulthandler.cancel_dump_traceback_later()
+        except Exception:
+            pass
         Clock.schedule_interval(self._refresh, 1.0)
         if self._cfg.ui.auto_update:
             threading.Thread(target=self._check_update_mobile, daemon=True).start()
@@ -183,6 +195,7 @@ class SalatyMobileApp(App):
     def _startup_log(self, message: str) -> None:
         try:
             path = Path(self.user_data_dir) / "startup.log"
+            path.parent.mkdir(parents=True, exist_ok=True)
             with path.open("a", encoding="utf-8") as handle:
                 handle.write(f"{datetime.now().isoformat()} {message}\n")
         except Exception:
