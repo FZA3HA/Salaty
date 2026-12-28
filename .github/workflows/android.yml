@@ -40,6 +40,8 @@ jobs:
             curl -L -o /tmp/ndk-r25c.zip https://dl.google.com/android/repository/android-ndk-r25c-linux.zip
             unzip -q /tmp/ndk-r25c.zip -d ~/.buildozer/android/platform
           fi
+          # اسم بديل يتوقعه Buildozer عند قراءة android.ndk بصيغة رقمية كاملة
+          ln -sfn android-ndk-r25c ~/.buildozer/android/platform/android-ndk-r25.2.9519653
           ls ~/.buildozer/android/platform/
 
       - name: Prepare sources (core + assets beside mobile entry)
